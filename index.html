@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>お金の不安メーター</title>
+  <meta name="description" content="貯金と毎月の支出から、生活維持できる期間と不安度(0〜100)を見える化。" />
+
+  <style>
+    /* =========================
+       WORLD (背景): オーロラ
+       画面構成: 上=結果 / 中=操作 / 下=補足&改善提案
+       操作タイプ: スライダー + タップ（プリセット/イベント）
+       ========================= */
+
+    :root{
+      /* core */
+      --text:#0d1326;
+      --muted: rgba(13,19,38,.62);
+      --muted2: rgba(13,19,38,.48);
+      --card: rgba(255,255,255,.72);
+      --card2: rgba(255,255,255,.86);
+      --stroke: rgba(13,19,38,.10);
+      --shadow: 0 18px 50px rgba(0,0,0,.12);
+      --radius: 18px;
+      --radius2: 22px;
+
+      /* aurora */
+      --a1:#a7f3d0; /* mint */
+      --a2:#a5b4fc; /* indigo */
+      --a3:#fbcfe8; /* pink */
+      --a4:#93c5fd; /* sky */
+      --bg:#f7f9ff;
+
+      /* status */
+      --good:#13b981;
+      --warn:#f59e0b;
+      --bad:#ef4444;
+      --info:#3b82f6;
+
+      /* gauge */
+      --ring: 0deg;
+      --ringColor: var(--warn);
+
+      /* slider */
+      --track: rgba(13,19,38,.12);
+      --thumb: rgba(13,19,38,.82);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Segoe UI", Roboto, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      background:
+        radial-gradient(900px 520px at 10% 0%, rgba(165,180,252,.55), transparent 60%),
+        radial-gradient(900px 520px at 92% 10%, rgba(167,243,208,.55), transparent 60%),
+        radial-gradient(900px 560px at 60% 95%, rgba(251,207,232,.50), transparent 60%),
+        linear-gradient(180deg, rgba(247,249,255,1), rgba(241,246,255,1));
+      padding: 14px 12px 26px;
+      overflow-x:hidden;
+    }
+
+    /* subtle aurora ribbons */
+    body:before{
+      content:"";
+      position:fixed;
+      inset:-40px;
+      background:
+        conic-gradient(from 200deg at 20% 10%,
+          rgba(147,197,253,.20),
+          rgba(167,243,208,.22),
+          rgba(251,207,232,.20),
+          rgba(165,180,252,.22),
+          rgba(147,197,253,.20));
+      filter: blur(34px);
+      opacity:.70;
+      pointer-events:none;
+      z-index:-2;
+      transform: translateZ(0);
+    }
+    body:after{
+      content:"";
+      position:fixed;
+      inset:0;
+      background:
+        radial-gradient(1px 1px at 15% 20%, rgba(13,19,38,.10) 50%, transparent 52%) 0 0/140px 140px,
+        radial-gradient(1px 1px at 75% 80%, rgba(13,19,38,.08) 50%, transparent 52%) 0 0/180px 180px;
+      opacity:.30;
+      pointer-events:none;
+      z-index:-1;
+    }
+
+    .wrap{max-width:980px;margin:0 auto}
+    .mono{font-variant-numeric: tabular-nums; font-feature-settings:"tnum" 1;}
+
+    .topbar{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding: 6px 2px 10px;
+    }
+    .brand{
+      display:flex;flex-direction:column;gap:4px;
+    }
+    .brand h1{
+      margin:0;
+      font-size: 18px;
+      letter-spacing:.02em;
+    }
+    .brand .sub{
+      font-size:12.5px;
+      color:var(--muted);
+      line-height:1.45;
+    }
+    .iconRow{display:flex;gap:8px;align-items:center}
+    .iconBtn{
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.68);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 24px rgba(0,0,0,.08);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-weight: 850;
+      font-size: 13px;
+      cursor:pointer;
+      display:inline-flex;
+      gap:8px;
+      align-items:center;
+      user-select:none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .iconBtn:active{transform: translateY(1px)}
+    .pill{
+      display:inline-flex;align-items:center;gap:8px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.62);
+      backdrop-filter: blur(10px);
+      font-weight: 850;
+      font-size: 12.5px;
+      color: var(--muted);
+      white-space:nowrap;
+    }
+
+    .card{
+      border:1px solid var(--stroke);
+      background: var(--card);
+      border-radius: var(--radius2);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    /* ====== 上：結果強調 ====== */
+    .resultCard{
+      padding: 14px 14px 12px;
+      position:relative;
+      overflow:hidden;
+    }
+    .resultCard:before{
+      content:"";
+      position:absolute; inset:-2px;
+      background:
+        radial-gradient(620px 220px at 12% 0%, rgba(165,180,252,.55), transparent 60%),
+        radial-gradient(620px 260px at 88% 0%, rgba(167,243,208,.55), transparent 62%),
+        radial-gradient(700px 340px at 50% 120%, rgba(251,207,232,.50), transparent 60%);
+      opacity:.70;
+      pointer-events:none;
+      filter: blur(6px);
+    }
+    .resultCard > *{position:relative}
+    .resultGrid{
+      display:grid;
+      grid-template-columns: 200px 1fr;
+      gap: 12px;
+      align-items:center;
+    }
+    @media (max-width: 720px){
+      .resultGrid{grid-template-columns: 1fr}
+    }
+
+    .ringWrap{
+      display:flex;
+      gap: 10px;
+      align-items:center;
+      justify-content:flex-start;
+    }
+    .ring{
+      width: 170px; height: 170px;
+      border-radius: 50%;
+      display:grid;place-items:center;
+      background: conic-gradient(var(--ringColor) var(--ring), rgba(13,19,38,.10) 0);
+      box-shadow: inset 0 0 0 1px rgba(13,19,38,.06), 0 18px 45px rgba(0,0,0,.14);
+      position:relative;
+    }
+    .ring:before{
+      content:"";
+      position:absolute; inset: 12px;
+      border-radius: 50%;
+      background: rgba(255,255,255,.78);
+      border: 1px solid rgba(13,19,38,.10);
+    }
+    .ringInner{
+      position:relative;
+      display:flex;flex-direction:column;align-items:center;gap:2px;
+    }
+    .ringInner .p{font-size:34px;font-weight:950;letter-spacing:.02em}
+    .ringInner .t{font-size:12px;color:var(--muted)}
+    .riskTag{
+      display:inline-flex;gap:8px;align-items:center;
+      padding: 9px 11px;
+      border-radius: 999px;
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.70);
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing:.02em;
+    }
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.good{background:var(--good)}
+    .dot.warn{background:var(--warn)}
+    .dot.bad{background:var(--bad)}
+
+    .kpis{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 520px){
+      .kpis{grid-template-columns:1fr}
+    }
+    .kpi{
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.62);
+      border-radius: 16px;
+      padding: 10px 12px;
+      display:flex;flex-direction:column;gap:6px;
+      min-height: 76px;
+    }
+    .kpi .k{font-size:12px;color:var(--muted)}
+    .kpi .v{font-size:18px;font-weight:950;letter-spacing:.02em}
+    .kpi .s{font-size:12px;color:var(--muted2);line-height:1.3}
+
+    .explain{
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      border: 1px dashed rgba(13,19,38,.18);
+      background: rgba(255,255,255,.55);
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+
+    /* ====== 中：操作 ====== */
+    .mid{
+      margin-top: 12px;
+      padding: 14px;
+    }
+    .midHeader{
+      display:flex;justify-content:space-between;gap:10px;align-items:flex-end;flex-wrap:wrap;
+      margin-bottom: 10px;
+    }
+    .midHeader h2{
+      margin:0;
+      font-size: 15.5px;
+      letter-spacing:.02em;
+    }
+    .midHeader .hint{
+      font-size:12.5px;color:var(--muted);
+    }
+
+    .controls{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 860px){
+      .controls{grid-template-columns:1fr}
+    }
+
+    .ctrl{
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.62);
+      border-radius: 18px;
+      padding: 12px;
+    }
+    .ctrlTop{
+      display:flex;justify-content:space-between;gap:10px;align-items:baseline;
+      margin-bottom: 8px;
+    }
+    .ctrlTop .label{
+      font-weight: 900;
+      font-size: 13.5px;
+      letter-spacing:.02em;
+    }
+    .ctrlTop .value{
+      font-weight: 950;
+      font-size: 14px;
+      color: rgba(13,19,38,.86);
+    }
+    .sliderRow{
+      display:flex;gap:10px;align-items:center;
+    }
+    input[type="range"]{
+      width:100%;
+      appearance: none;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--track);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb{
+      appearance: none;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--thumb);
+      box-shadow: 0 8px 16px rgba(0,0,0,.18);
+      border: 2px solid rgba(255,255,255,.9);
+    }
+    input[type="range"]::-moz-range-thumb{
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--thumb);
+      border: 2px solid rgba(255,255,255,.9);
+      box-shadow: 0 8px 16px rgba(0,0,0,.18);
+    }
+
+    .stepRow{
+      display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+      margin-top: 10px;
+    }
+    .chip{
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.70);
+      border-radius: 999px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-weight: 900;
+      color: rgba(13,19,38,.80);
+      cursor:pointer;
+      user-select:none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .chip:active{transform: translateY(1px)}
+    .chip.secondary{
+      background: rgba(255,255,255,.55);
+      font-weight: 850;
+      color: var(--muted);
+    }
+
+    details{
+      margin-top: 10px;
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.58);
+      border-radius: 18px;
+      padding: 10px 12px;
+    }
+    summary{
+      cursor:pointer;
+      font-weight: 950;
+      letter-spacing:.02em;
+    }
+    .eventGrid{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    @media (max-width: 520px){
+      .eventGrid{grid-template-columns:1fr}
+    }
+    .event{
+      border:1px solid var(--stroke);
+      border-radius: 16px;
+      background: rgba(255,255,255,.66);
+      padding: 10px 12px;
+      display:flex;justify-content:space-between;align-items:center;gap:10px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+    .toggle{
+      display:flex;gap:8px;align-items:center;
+      font-weight: 950;
+      color: rgba(13,19,38,.82);
+    }
+
+    /* ====== 下：補足/改善提案 ====== */
+    .bottom{
+      margin-top: 12px;
+      padding: 14px;
+    }
+    .bottom h2{
+      margin:0 0 10px;
+      font-size: 15.5px;
+      letter-spacing:.02em;
+    }
+    .impactGrid{
+      display:grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 860px){
+      .impactGrid{grid-template-columns:1fr}
+    }
+    .impact{
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.62);
+      border-radius: 18px;
+      padding: 12px;
+      display:flex;flex-direction:column;gap:8px;
+      min-height: 92px;
+    }
+    .impact .a{font-weight:950}
+    .impact .b{font-size:12px;color:var(--muted2);line-height:1.35}
+    .impact .c{font-weight:950;font-size:18px}
+    .note{
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      border: 1px solid rgba(13,19,38,.10);
+      background: rgba(255,255,255,.60);
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .footer{
+      margin-top: 12px;
+      text-align:center;
+      color: var(--muted2);
+      font-size: 12px;
+      line-height:1.55;
+    }
+
+    .toast{
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      background: rgba(13,19,38,.88);
+      color: white;
+      padding: 10px 12px;
+      border-radius: 999px;
+      box-shadow: 0 14px 28px rgba(0,0,0,.20);
+      font-size: 13px;
+      opacity: 0;
+      pointer-events:none;
+      transition: opacity .22s ease, transform .22s ease;
+      z-index: 50;
+    }
+    .toast.show{opacity:1; transform: translateX(-50%) translateY(-2px)}
+  </style>
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#f7f9ff">
+  <link rel="icon" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" sizes="512x512" href="icons/icon-512.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <h1>お金の不安メーター</h1>
+        <div class="sub">背景：<b>オーロラ</b>（不安→安心の“落ち着き”を演出）／操作：<b>スライダー＋タップ</b>（iPhone最適）</div>
+      </div>
+      <div class="iconRow">
+        <div class="pill">🔒 端末内保存</div>
+        <button class="iconBtn" id="copy">📋 結果コピー</button>
+        <button class="iconBtn" id="reset">↺ リセット</button>
+      </div>
+    </div>
+
+    <!-- 上：結果強調 -->
+    <section class="card resultCard" aria-label="結果">
+      <div class="resultGrid">
+        <div class="ringWrap">
+          <div class="ring" id="ring">
+            <div class="ringInner">
+              <div class="p mono" id="anx">—</div>
+              <div class="t">不安度 /100</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="riskTag" id="tag">
+            <span class="dot warn" id="dot"></span>
+            <span id="tagText">未診断</span>
+          </div>
+
+          <div class="kpis" style="margin-top:10px">
+            <div class="kpi">
+              <div class="k">生活維持できる期間</div>
+              <div class="v mono" id="remain">—</div>
+              <div class="s" id="remainSub">まずは下で金額を動かしてね</div>
+            </div>
+            <div class="kpi">
+              <div class="k">危険ライン到達日</div>
+              <div class="v mono" id="dangerDate">—</div>
+              <div class="s" id="dangerSub">貯金が0になる目安</div>
+            </div>
+          </div>
+
+          <div class="kpis" style="margin-top:10px">
+            <div class="kpi">
+              <div class="k">月の赤字（貯金の減り）</div>
+              <div class="v mono" id="burn">—</div>
+              <div class="s">赤字が0なら“不安度”は0寄り</div>
+            </div>
+            <div class="kpi">
+              <div class="k">毎月の総支出 / 総収入</div>
+              <div class="v mono" id="io">—</div>
+              <div class="s">支出＝生活費＋ローン＋追加支出</div>
+            </div>
+          </div>
+
+          <div class="explain" id="explain">
+            下のスライダーを動かすと、結果がリアルタイム更新されます。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中：操作 -->
+    <section class="card mid" aria-label="操作">
+      <div class="midHeader">
+        <h2>操作（スライダーで調整）</h2>
+        <div class="hint">※ 数字はざっくりでOK。iPhoneはスライダーが最速。</div>
+      </div>
+
+      <div class="controls">
+        <div class="ctrl">
+          <div class="ctrlTop">
+            <div class="label">貯金</div>
+            <div class="value mono" id="v_savings">—</div>
+          </div>
+          <div class="sliderRow">
+            <input type="range" id="savings" min="0" max="50000000" step="50000" />
+          </div>
+          <div class="stepRow">
+            <div class="chip secondary">目安</div>
+            <div class="chip" data-target="savings" data-delta="500000">+50万</div>
+            <div class="chip" data-target="savings" data-delta="1000000">+100万</div>
+            <div class="chip" data-target="savings" data-delta="-500000">-50万</div>
+          </div>
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrlTop">
+            <div class="label">月の生活費</div>
+            <div class="value mono" id="v_living">—</div>
+          </div>
+          <div class="sliderRow">
+            <input type="range" id="living" min="0" max="500000" step="1000" />
+          </div>
+          <div class="stepRow">
+            <div class="chip" data-target="living" data-delta="10000">+1万</div>
+            <div class="chip" data-target="living" data-delta="-10000">-1万</div>
+            <div class="chip" data-target="living" data-delta="5000">+5千</div>
+            <div class="chip" data-target="living" data-delta="-5000">-5千</div>
+          </div>
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrlTop">
+            <div class="label">月のローン合計</div>
+            <div class="value mono" id="v_loan">—</div>
+          </div>
+          <div class="sliderRow">
+            <input type="range" id="loan" min="0" max="300000" step="1000" />
+          </div>
+          <div class="stepRow">
+            <div class="chip" data-target="loan" data-delta="10000">+1万</div>
+            <div class="chip" data-target="loan" data-delta="-10000">-1万</div>
+            <div class="chip" data-target="loan" data-delta="20000">+2万</div>
+            <div class="chip" data-target="loan" data-delta="-20000">-2万</div>
+          </div>
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrlTop">
+            <div class="label">追加収入（副業など）</div>
+            <div class="value mono" id="v_income">—</div>
+          </div>
+          <div class="sliderRow">
+            <input type="range" id="income" min="0" max="200000" step="1000" />
+          </div>
+          <div class="stepRow">
+            <div class="chip" data-target="income" data-delta="10000">+1万</div>
+            <div class="chip" data-target="income" data-delta="-10000">-1万</div>
+            <div class="chip" data-target="income" data-delta="5000">+5千</div>
+            <div class="chip" data-target="income" data-delta="-5000">-5千</div>
+          </div>
+        </div>
+
+        <div class="ctrl" style="grid-column:1/-1">
+          <div class="ctrlTop">
+            <div class="label">もしもの追加支出（家賃UP/習い事など）</div>
+            <div class="value mono" id="v_extra">—</div>
+          </div>
+          <div class="sliderRow">
+            <input type="range" id="extra" min="0" max="200000" step="1000" />
+          </div>
+          <div class="stepRow">
+            <div class="chip" data-target="extra" data-delta="10000">+1万</div>
+            <div class="chip" data-target="extra" data-delta="-10000">-1万</div>
+            <div class="chip" data-target="extra" data-delta="20000">+2万</div>
+            <div class="chip" data-target="extra" data-delta="-20000">-2万</div>
+          </div>
+
+          <details>
+            <summary>タップで追加する「イベント」（任意）</summary>
+            <div class="eventGrid">
+              <div class="event">
+                <div>家賃/住宅費 +2万円</div>
+                <label class="toggle"><input type="checkbox" id="ev_rent" /> ON</label>
+              </div>
+              <div class="event">
+                <div>子ども関連 +3万円</div>
+                <label class="toggle"><input type="checkbox" id="ev_child" /> ON</label>
+              </div>
+              <div class="event">
+                <div>保険 +1万円</div>
+                <label class="toggle"><input type="checkbox" id="ev_ins" /> ON</label>
+              </div>
+              <div class="event">
+                <div>車維持 +1.5万円</div>
+                <label class="toggle"><input type="checkbox" id="ev_car" /> ON</label>
+              </div>
+            </div>
+            <div class="note" style="margin-top:10px">
+              イベントONの分は「追加支出」に<b>自動加算</b>されます（目安値）。
+            </div>
+          </details>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- 下：補足/改善提案 -->
+    <section class="card bottom" aria-label="補足と改善提案">
+      <h2>下：補足 / 改善提案</h2>
+
+      <div class="impactGrid">
+        <div class="impact">
+          <div class="a">固定費を −1万円</div>
+          <div class="b">通信/保険/サブスクの見直し</div>
+          <div class="c mono" id="impMinus10k">—</div>
+        </div>
+        <div class="impact">
+          <div class="a">副業を +1万円</div>
+          <div class="b">小さくでも継続が強い</div>
+          <div class="c mono" id="impPlus10k">—</div>
+        </div>
+        <div class="impact">
+          <div class="a">ローンを −2万円</div>
+          <div class="b">借換/繰上げ/リスケ検討</div>
+          <div class="c mono" id="impMinus20kLoan">—</div>
+        </div>
+      </div>
+
+      <div class="note" id="oneTip" style="margin-top:12px"></div>
+
+      <div class="note">
+        ※ ざっくり診断（税金/ボーナス/投資利回り/生活費変動などは未反映）。<br/>
+        ただし「不安の正体＝毎月の赤字/黒字」を掴むには十分役立ちます。
+      </div>
+
+      <div class="footer">
+        端末内保存：入力値はブラウザに保存（外部送信なし）／ © お金の不安メーター（試作）
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">コピーしました</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const els = {
+    savings: $("savings"),
+    living: $("living"),
+    loan: $("loan"),
+    income: $("income"),
+    extra: $("extra"),
+
+    v_savings: $("v_savings"),
+    v_living: $("v_living"),
+    v_loan: $("v_loan"),
+    v_income: $("v_income"),
+    v_extra: $("v_extra"),
+
+    ev_rent: $("ev_rent"),
+    ev_child: $("ev_child"),
+    ev_ins: $("ev_ins"),
+    ev_car: $("ev_car"),
+
+    reset: $("reset"),
+    copy: $("copy"),
+
+    ring: $("ring"),
+    anx: $("anx"),
+    tagText: $("tagText"),
+    dot: $("dot"),
+
+    remain: $("remain"),
+    remainSub: $("remainSub"),
+    dangerDate: $("dangerDate"),
+    dangerSub: $("dangerSub"),
+
+    burn: $("burn"),
+    io: $("io"),
+    explain: $("explain"),
+
+    impMinus10k: $("impMinus10k"),
+    impPlus10k: $("impPlus10k"),
+    impMinus20kLoan: $("impMinus20kLoan"),
+    oneTip: $("oneTip"),
+
+    toast: $("toast"),
+  };
+
+  function clamp(n, a, b){ return Math.min(b, Math.max(a, n)); }
+
+  function yen(n){
+    n = Math.round(Math.max(0, Number(n) || 0));
+    return n;
+  }
+
+  function fmtYen(n){
+    if (!Number.isFinite(n)) return "—";
+    const sign = n < 0 ? "-" : "";
+    n = Math.abs(Math.round(n));
+    return sign + n.toLocaleString("ja-JP") + "円";
+  }
+
+  function fmtMonths(m){
+    if (!Number.isFinite(m)) return "—";
+    if (m === Infinity) return "ずっと維持できる";
+    if (m <= 0) return "0ヶ月";
+    const months = Math.floor(m);
+    const y = Math.floor(months / 12);
+    const mo = months % 12;
+    if (y <= 0) return `${mo}ヶ月`;
+    if (mo === 0) return `${y}年`;
+    return `${y}年${mo}ヶ月`;
+  }
+
+  function addMonths(date, months){
+    const d = new Date(date);
+    const day = d.getDate();
+    d.setMonth(d.getMonth() + months);
+    if (d.getDate() < day) d.setDate(0);
+    return d;
+  }
+
+  function fmtDate(d){
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const da = d.getDate();
+    return `${y}/${String(m).padStart(2,"0")}/${String(da).padStart(2,"0")}`;
+  }
+
+  function toast(msg){
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    setTimeout(()=>els.toast.classList.remove("show"), 1200);
+  }
+
+  function autoExtra(){
+    let add = 0;
+    if (els.ev_rent.checked) add += 20000;
+    if (els.ev_child.checked) add += 30000;
+    if (els.ev_ins.checked) add += 10000;
+    if (els.ev_car.checked) add += 15000;
+    return add;
+  }
+
+  function updateValueLabels(){
+    els.v_savings.textContent = fmtYen(yen(els.savings.value));
+    els.v_living.textContent  = fmtYen(yen(els.living.value));
+    els.v_loan.textContent    = fmtYen(yen(els.loan.value));
+    els.v_income.textContent  = fmtYen(yen(els.income.value));
+    els.v_extra.textContent   = fmtYen(yen(els.extra.value));
+  }
+
+  function calc(){
+    updateValueLabels();
+
+    const savings = yen(els.savings.value);
+    const living  = yen(els.living.value);
+    const loan    = yen(els.loan.value);
+    const income  = yen(els.income.value);
+    const extraBase = yen(els.extra.value);
+    const extra = extraBase + autoExtra();
+
+    const out = living + loan + extra;
+    const inc = income;
+    const burn = out - inc; // monthly deficit
+
+    els.io.textContent = `${fmtYen(out)} / ${fmtYen(inc)}`;
+    els.burn.textContent = (burn <= 0) ? (fmtYen(0) + "（赤字なし）") : (fmtYen(burn) + " /月");
+
+    let remainMonths = Infinity;
+    if (burn > 0) remainMonths = savings / burn;
+
+    // Anxiety score design:
+    // - horizon 10 years (120 months): 120+ months => low anxiety
+    // - penalty for high loan ratio (fixed burden)
+    let anx = 0;
+    if (burn > 0){
+      const horizon = 120;
+      const baseScore = 100 - (remainMonths / horizon) * 100;
+      const fixedRatio = (out > 0) ? clamp(loan / out, 0, 1) : 0;
+      const penalty = fixedRatio * 12; // up to +12
+      anx = clamp(Math.round(baseScore + penalty), 0, 100);
+    } else {
+      anx = 0;
+    }
+
+    const deg = anx * 3.6;
+    document.documentElement.style.setProperty("--ring", deg + "deg");
+
+    let color = "var(--warn)", tag = "要注意", dotClass = "warn", expl = "";
+    if (anx < 35){
+      color = "var(--good)";
+      tag = "安全寄り";
+      dotClass = "good";
+      expl = "月の赤字が小さめ（または赤字なし）。この状態を維持できれば“不安”はかなり減ります。";
+    } else if (anx < 70){
+      color = "var(--warn)";
+      tag = "要注意";
+      dotClass = "warn";
+      expl = "数年以内に貯金の底が見えてくる可能性。固定費・ローン・収入のどれかを触ると改善が速いです。";
+    } else {
+      color = "var(--bad)";
+      tag = "危険";
+      dotClass = "bad";
+      expl = "今のままだと早いペースで貯金が減ります。まずは“月の赤字”を1〜3万円でも減らすのが最優先。";
+    }
+    document.documentElement.style.setProperty("--ringColor", color);
+    els.anx.textContent = String(anx);
+    els.tagText.textContent = tag;
+    els.dot.className = "dot " + dotClass;
+    els.explain.textContent = expl;
+
+    if (burn <= 0){
+      els.remain.textContent = "ずっと維持できる";
+      els.remainSub.textContent = "月の収支が黒字/トントンです";
+      els.dangerDate.textContent = "—";
+      els.dangerSub.textContent = "貯金が増える可能性あり";
+    } else {
+      els.remain.textContent = fmtMonths(remainMonths);
+      els.remainSub.textContent = `貯金 ${fmtYen(savings)} ÷ 赤字 ${fmtYen(burn)}/月`;
+      const now = new Date();
+      const m = Math.max(0, Math.floor(remainMonths));
+      const dd = addMonths(now, m);
+      els.dangerDate.textContent = fmtDate(dd);
+      els.dangerSub.textContent = "（目安）";
+    }
+
+    // impacts
+    function deltaMonths(deltaBurn){
+      if (burn <= 0) return Infinity;
+      const newBurn = burn + deltaBurn;
+      if (newBurn <= 0) return Infinity;
+      const base = savings / burn;
+      const next = savings / newBurn;
+      return next - base;
+    }
+
+    function impactLabel(dm){
+      if (dm === Infinity) return "黒字化！";
+      if (!Number.isFinite(dm)) return "—";
+      const months = Math.round(dm * 10) / 10;
+      if (months <= 0) return "+0ヶ月";
+      if (months < 12) return `+${months}ヶ月`;
+      const y = Math.floor(months / 12);
+      const mo = Math.round((months - y*12) * 10) / 10;
+      if (mo <= 0) return `+${y}年`;
+      return `+${y}年${mo}ヶ月`;
+    }
+
+    // fixed -10k spending OR +10k income => both reduce burn by 10k
+    els.impMinus10k.textContent = impactLabel(deltaMonths(-10000));
+    els.impPlus10k.textContent  = impactLabel(deltaMonths(-10000));
+    els.impMinus20kLoan.textContent = impactLabel(deltaMonths(-20000));
+
+    // one actionable tip
+    let tip = "";
+    if (burn <= 0){
+      tip = "✅ 月の赤字がありません。次は「固定費の最適化」→「副業/収入の安定化」の順で“安心の上積み”を狙うのがおすすめ。";
+    } else if (burn <= 30000){
+      tip = `✅ 赤字は ${fmtYen(burn)}/月。まずは固定費を1万円下げるだけで、寿命が ${els.impMinus10k.textContent.replace("+","")} ほど伸びる可能性。`;
+    } else if (burn <= 80000){
+      tip = `⚠️ 赤字が ${fmtYen(burn)}/月。固定費−1万＋副業＋1万（合計2万円）を最優先で狙うと、体感が一気に変わります。`;
+    } else {
+      tip = `🚨 赤字が ${fmtYen(burn)}/月。最初の目標は「赤字を半分」にすること。ローン見直し・固定費削減・収入増のどれか1つだけでも着手を。`;
+    }
+    els.oneTip.textContent = tip;
+
+    // save
+    const data = {
+      savings, living, loan, income, extraBase,
+      ev: {
+        rent: !!els.ev_rent.checked,
+        child: !!els.ev_child.checked,
+        ins: !!els.ev_ins.checked,
+        car: !!els.ev_car.checked
+      }
+    };
+    localStorage.setItem("moneyAnxMeter_v2", JSON.stringify(data));
+  }
+
+  function reset(){
+    if (!confirm("入力をリセットしますか？")) return;
+    const defaults = { savings: 2000000, living: 180000, loan: 150000, income: 0, extra: 0 };
+    els.savings.value = defaults.savings;
+    els.living.value = defaults.living;
+    els.loan.value = defaults.loan;
+    els.income.value = defaults.income;
+    els.extra.value = defaults.extra;
+    els.ev_rent.checked = false;
+    els.ev_child.checked = false;
+    els.ev_ins.checked = false;
+    els.ev_car.checked = false;
+    localStorage.removeItem("moneyAnxMeter_v2");
+    calc();
+    toast("リセットしました");
+  }
+
+  function copy(){
+    const lines = [];
+    lines.push("【お金の不安メーター】");
+    lines.push("不安度: " + els.anx.textContent + "/100（" + els.tagText.textContent + "）");
+    lines.push("生活維持: " + els.remain.textContent);
+    lines.push("危険到達日: " + els.dangerDate.textContent);
+    lines.push("月の赤字: " + els.burn.textContent);
+    lines.push("支出/収入: " + els.io.textContent);
+    lines.push("伸びしろ: 固定費-1万 " + els.impMinus10k.textContent + " / 副業+1万 " + els.impPlus10k.textContent);
+    const text = lines.join("\n");
+
+    navigator.clipboard?.writeText(text).then(()=>{
+      toast("結果をコピーしました");
+    }).catch(()=>{
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      toast("結果をコピーしました");
+    });
+  }
+
+  function bindChips(){
+    document.querySelectorAll(".chip[data-target]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-target");
+        const delta = Number(btn.getAttribute("data-delta") || 0);
+        const el = $(target);
+        if (!el) return;
+        const min = Number(el.min), max = Number(el.max), step = Number(el.step || 1);
+        let v = yen(el.value) + delta;
+        v = clamp(v, min, max);
+        v = Math.round(v / step) * step;
+        el.value = v;
+        calc();
+      });
+    });
+  }
+
+  function bindRealtime(){
+    ["savings","living","loan","income","extra"].forEach(id => {
+      $(id).addEventListener("input", calc);
+    });
+    ["ev_rent","ev_child","ev_ins","ev_car"].forEach(id => {
+      $(id).addEventListener("change", calc);
+    });
+  }
+
+  function init(){
+    const defaults = { savings: 2000000, living: 180000, loan: 150000, income: 0, extra: 0 };
+    els.savings.value = defaults.savings;
+    els.living.value = defaults.living;
+    els.loan.value = defaults.loan;
+    els.income.value = defaults.income;
+    els.extra.value = defaults.extra;
+
+    try{
+      const raw = localStorage.getItem("moneyAnxMeter_v2");
+      if (raw){
+        const d = JSON.parse(raw);
+        els.savings.value = (d.savings ?? defaults.savings);
+        els.living.value  = (d.living ?? defaults.living);
+        els.loan.value    = (d.loan ?? defaults.loan);
+        els.income.value  = (d.income ?? defaults.income);
+        els.extra.value   = (d.extraBase ?? defaults.extra);
+        if (d.ev){
+          els.ev_rent.checked = !!d.ev.rent;
+          els.ev_child.checked = !!d.ev.child;
+          els.ev_ins.checked = !!d.ev.ins;
+          els.ev_car.checked = !!d.ev.car;
+        }
+      }
+    }catch(e){}
+
+    bindChips();
+    bindRealtime();
+
+    els.reset.addEventListener("click", reset);
+    els.copy.addEventListener("click", copy);
+
+    calc();
+  }
+
+  init();
+})();
+</script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
+    });
+  }
+</script>
+
+</body>
+</html>
